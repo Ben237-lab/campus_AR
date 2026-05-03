@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusAR — Navigation Intérieure</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Exo+2:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#020c18;--surface:#061428;--card:#0a1e35;--border:#0d3060;
+  --cyan:#00f5ff;--cyan2:#00c8d4;--blue:#1a6fff;--purple:#7b2fff;
+  --amber:#ffb300;--green:#00e676;--red:#ff3d5a;
+  --text:#cce8ff;--muted:#4a7aa8;
+  --you:#00f5ff;--dest:#ff6b35;
+  --bp-fill:#1a3a6e;--bp-s:#3a7fff;--bp-t:#7ab8ff;
+  --bs-fill:#1a2e5a;--bs-s:#4060c0;--bs-t:#8090e0;
+  --ba-fill:#3a2a00;--ba-s:#ffb300;--ba-t:#ffd060;
+  --gate-fill:#003a20;--gate-s:#00e676;--gate-t:#00e676;
+  --amphi-fill:#2a1a00;--amphi-s:#ff8c00;--amphi-t:#ffb050;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,245,255,0.012) 3px,rgba(0,245,255,0.012) 4px);pointer-events:none;z-index:9999}
+
+#header{position:fixed;top:0;left:0;right:0;height:52px;z-index:100;background:linear-gradient(90deg,rgba(2,12,24,0.97),rgba(6,20,40,0.97));border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;}
+#header h1{font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700;color:var(--cyan);letter-spacing:2px;white-space:nowrap}
+#header h1 span{color:var(--muted);font-weight:400}
+.hdr-sep{width:1px;height:24px;background:var(--border)}
+#floor-tabs{display:flex;gap:4px}
+.floor-tab{padding:5px 14px;border-radius:6px;cursor:pointer;font-family:'Orbitron',sans-serif;font-size:11px;font-weight:600;border:1px solid var(--border);background:transparent;color:var(--muted);transition:all .2s;letter-spacing:1px;}
+.floor-tab:hover{border-color:var(--cyan);color:var(--cyan)}
+.floor-tab.active{background:rgba(0,245,255,0.1);border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 12px rgba(0,245,255,0.2)}
+#search-wrap{margin-left:auto;display:flex;align-items:center;gap:8px}
+#search{background:rgba(0,245,255,0.05);border:1px solid var(--border);border-radius:8px;padding:5px 12px;color:var(--text);font-family:'Exo 2',sans-serif;font-size:12px;width:180px;}
+#search:focus{outline:none;border-color:var(--cyan)}
+#search::placeholder{color:var(--muted)}
+
+#app{position:fixed;inset:52px 0 0 0;display:flex}
+#left-panel{width:200px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.panel-header{padding:10px 14px;border-bottom:1px solid var(--border);font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:var(--muted)}
+#legend{padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+.leg-item{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text)}
+.leg-dot{width:12px;height:12px;border-radius:2px;flex-shrink:0}
+.panel-section{padding:10px 14px;border-top:1px solid var(--border)}
+.panel-section h4{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:var(--muted);margin-bottom:8px}
+.stat-row{display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:4px}
+.stat-val{color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700}
+#pos-info{font-size:11px;color:var(--muted);line-height:1.8}
+#pos-info .pos-val{color:var(--cyan);font-family:'Orbitron',sans-serif}
+
+#map-wrap{flex:1;overflow:hidden;position:relative;background:radial-gradient(ellipse at center,#061428 0%,#020c18 100%);}
+#map-wrap::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(0,245,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,245,255,0.025) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;}
+#map-svg-wrap{position:absolute;inset:0;overflow:auto;display:flex;align-items:flex-start;justify-content:flex-start;padding:20px;}
+
+.room{cursor:pointer}
+.room rect,.gate-el rect{transition:filter .15s}
+.room:hover rect{filter:brightness(1.5)}
+.gate-el:hover rect{filter:brightness(1.6)}
+.nav-path{stroke:var(--dest);stroke-width:2.5;stroke-dasharray:7 4;fill:none;opacity:.9;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-22}}
+.you-pulse{animation:ypulse 1.8s ease-in-out infinite}
+@keyframes ypulse{0%,100%{opacity:.8;r:9}50%{opacity:.2;r:15}}
+
+#right-panel{width:230px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+#room-detail{flex:1;overflow-y:auto;padding:14px}
+.detail-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:12px;text-align:center;gap:8px}
+.detail-empty .icon{font-size:28px;opacity:.4}
+.detail-badge{display:inline-block;padding:3px 10px;border-radius:20px;font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:1px;margin-bottom:10px;}
+.detail-nom{font-family:'Orbitron',sans-serif;font-size:16px;font-weight:700;color:var(--cyan);margin-bottom:4px}
+.detail-bloc{font-size:12px;color:var(--muted);margin-bottom:12px}
+.detail-divider{height:1px;background:var(--border);margin:8px 0}
+.detail-row{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px}
+.detail-label{color:var(--muted)}
+.detail-value{color:var(--text);font-weight:500}
+.btn-nav{width:100%;padding:9px;margin-top:10px;border-radius:8px;background:linear-gradient(135deg,rgba(0,245,255,0.12),rgba(0,200,212,0.06));border:1px solid var(--cyan);color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:1px;cursor:pointer;transition:all .2s;}
+.btn-nav:hover{background:rgba(0,245,255,0.22);box-shadow:0 0 14px rgba(0,245,255,0.25)}
+.btn-clear{width:100%;padding:7px;margin-top:6px;border-radius:8px;background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'Exo 2',sans-serif;font-size:11px;cursor:pointer;transition:all .2s;}
+.btn-clear:hover{border-color:var(--red);color:var(--red)}
+
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--card);border:1px solid var(--cyan);border-radius:10px;padding:8px 20px;font-size:12px;color:var(--cyan);z-index:500;opacity:0;transition:all .3s;white-space:nowrap;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>CAMPUS<span>AR</span> &nbsp;·&nbsp; NAVIGATION INTÉRIEURE</h1>
+  <div class="hdr-sep"></div>
+  <div id="floor-tabs">
+    <button class="floor-tab active" onclick="setFloor(0)">ÉT.0</button>
+    <button class="floor-tab" onclick="setFloor(1)">ÉT.1</button>
+    <button class="floor-tab" onclick="setFloor(2)">ÉT.2</button>
+    <button class="floor-tab" onclick="setFloor(3)">ÉT.3</button>
+  </div>
+  <div class="hdr-sep"></div>
+  <div id="search-wrap">
+    <input id="search" type="text" placeholder="Chercher une salle..." oninput="searchRoom(this.value)">
+  </div>
+</div>
+
+<div id="app">
+  <div id="left-panel">
+    <div class="panel-header">LÉGENDE</div>
+    <div id="legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#1a3a6e;border:1px solid #3a7fff"></div>Bloc Pédagogique (BP)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#1a2e5a;border:1px solid #4060c0"></div>Bloc Salles Spéc. (BS)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#3a2a00;border:1px solid #ffb300"></div>Bloc Administratif (BA)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#003a20;border:1px solid #00e676"></div>GATE (escalier)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:rgba(0,245,255,0.2);border:2px solid #00f5ff"></div>Vous êtes ici</div>
+      <div class="leg-item"><div class="leg-dot" style="background:rgba(255,107,53,0.2);border:2px solid #ff6b35"></div>Destination</div>
+    </div>
+    <div class="panel-section">
+      <h4>ÉTAGE <span id="stat-floor">0</span></h4>
+      <div class="stat-row"><span>Salles BP</span><span class="stat-val" id="stat-bp">8</span></div>
+      <div class="stat-row"><span>Salles BS</span><span class="stat-val" id="stat-bs">8</span></div>
+      <div class="stat-row"><span>Salles BA</span><span class="stat-val" id="stat-ba">0</span></div>
+      <div class="stat-row"><span>GATEs</span><span class="stat-val" id="stat-gates">3</span></div>
+    </div>
+    <div class="panel-section">
+      <h4>POSITION</h4>
+      <div id="pos-info">
+        <div>GATE : <span class="pos-val" id="pos-gate">—</span></div>
+        <div>Étage : <span class="pos-val" id="pos-floor">—</span></div>
+        <div>ArUco : <span class="pos-val" id="pos-aruco">—</span></div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <h4>GUIDE</h4>
+      <div style="font-size:11px;color:var(--muted);line-height:1.9">
+        <div>① Clic GATE = position</div>
+        <div>② Clic salle = destination</div>
+        <div>③ Chemin tracé auto</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map-svg-wrap"></div>
+  </div>
+
+  <div id="right-panel">
+    <div class="panel-header">DÉTAIL</div>
+    <div id="room-detail">
+      <div class="detail-empty">
+        <div class="icon">🏛</div>
+        <div>Cliquez sur une salle<br>pour voir ses infos</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════
+// DONNÉES PRÉCISES PAR ÉTAGE
+// Source : analyse des photos réelles
+// ══════════════════════════════════════════════════════
+
+/*
+  STRUCTURE COMMUNE à tous les étages :
+  - SVG viewBox = 800 x 660
+  - BP (Bloc Pédagogique) : côté GAUCHE, x ≈ 10–140
+  - BS (Bloc Salles Spécialisées) : côté DROIT, x ≈ 620–750
+  - BA (Bloc Administratif) : HAUT, bande horizontale, y ≈ 20–110
+  - Cour centrale : x=190, y=130, w=420, h=390
+  - Amphi : bas, y≈560
+  - GATEs : ENTRE les salles BP et BS (escaliers latéraux)
+    → côté BP : entre deux groupes de salles
+    → côté BS : en face, même y
+    Chaque GATE = paire de caméras (icône œil sur les plans)
+*/
+
+const F = {
+  0:{
+    label:'Étage 0 — Ground Floor',
+    stats:{bp:8,bs:8,ba:0,gates:3},
+
+    // ── GATES ──────────────────────────────────────────────────
+    // Étage 0 : GATE-01 côté BP entre 01-02BP / côté BS entre 01-02BS
+    //           GATE-02 côté BP entre 04-05BP / côté BS entre 04-05BS
+    //           GATE-03 côté BP entre 07-08BP / côté BS entre 07-08BS
+    // Sur les photos les GATEs sont des escaliers centraux entre blocs
+    gates:[
+      // côté BP (gauche)
+      {id:'GATE-01-BP',aruco:10,x:10, y:195,w:70,h:22,label:'GATE-01',side:'BP'},
+      {id:'GATE-02-BP',aruco:11,x:10, y:355,w:70,h:22,label:'GATE-02',side:'BP'},
+      {id:'GATE-03-BP',aruco:12,x:10, y:490,w:70,h:22,label:'GATE-03',side:'BP'},
+      // côté BS (droit) — même y
+      {id:'GATE-01-BS',aruco:10,x:720,y:195,w:70,h:22,label:'GATE-01',side:'BS'},
+      {id:'GATE-02-BS',aruco:11,x:720,y:355,w:70,h:22,label:'GATE-02',side:'BS'},
+      {id:'GATE-03-BS',aruco:12,x:720,y:490,w:70,h:22,label:'GATE-03',side:'BS'},
+    ],
+
+    rooms:[
+      // ── BP (gauche) — de haut en bas : 01BP à 08BP puis Véranda
+      // "Vous êtes ici" sur les photos est entre GATE-01 et GATE-02
+      {id:'01BP',bloc:'BP',x:10,y:130,w:70,h:55,label:'01BP'},
+      {id:'02BP',bloc:'BP',x:10,y:140+55,w:70,h:45,label:'02BP'},
+      // GATE-01 ici (y≈195+22=217 fin)
+      {id:'03BP',bloc:'BP',x:10,y:225,w:70,h:55,label:'03BP'},
+      {id:'04BP',bloc:'BP',x:10,y:285,w:70,h:55,label:'04BP'},
+      // GATE-02 ici
+      {id:'05BP',bloc:'BP',x:10,y:385,w:70,h:50,label:'05BP'},
+      {id:'06BP',bloc:'BP',x:10,y:440,w:70,h:45,label:'06BP'},
+      // GATE-03 ici
+      {id:'07BP',bloc:'BP',x:10,y:520,w:70,h:45,label:'07BP'},
+      {id:'08BP',bloc:'BP',x:10,y:570,w:55,h:40,label:'08BP'},
+      {id:'Veranda-BP',bloc:'BP',x:10,y:130,w:35,h:30,label:'Véranda',skip:true},
+
+      // ── BS (droit) — miroir du BP
+      {id:'01BS',bloc:'BS',x:720,y:130,w:70,h:55,label:'01BS'},
+      {id:'02BS',bloc:'BS',x:720,y:140+55,w:70,h:45,label:'02BS'},
+      {id:'03BS',bloc:'BS',x:720,y:225,w:70,h:55,label:'03BS'},
+      {id:'04BS',bloc:'BS',x:720,y:285,w:70,h:55,label:'04BS'},
+      {id:'05BS',bloc:'BS',x:720,y:385,w:70,h:50,label:'05BS'},
+      {id:'06BS',bloc:'BS',x:720,y:440,w:70,h:45,label:'06BS'},
+      {id:'07BS',bloc:'BS',x:720,y:520,w:70,h:45,label:'07BS'},
+      {id:'08BS',bloc:'BS',x:720,y:570,w:70,h:40,label:'08BS'},
+
+      // Amphi + Guérite
+      {id:'Amphi', bloc:'AMPHI',x:215,y:575,w:370,h:50,label:'AMPHITHÉÂTRE'},
+      {id:'Accueil',bloc:'BA',  x:10, y:90, w:95, h:30,label:'Guérite Accueil'},
+    ]
+  },
+
+  1:{
+    label:'Étage 1',
+    stats:{bp:9,bs:9,ba:6,gates:3},
+
+    // Étage 1 : GATE-04 bas (entre 09-10BP et 09-10BS)
+    //           GATE-05 milieu (entre 13-14BP et 13-14BS)
+    //           GATE-06 haut (entre 16-17BP et 16-17BS)
+    // BA : bande du haut, 01BA à 06BA
+    gates:[
+      {id:'GATE-04-BP',aruco:13,x:10, y:490,w:70,h:22,label:'GATE-04',side:'BP'},
+      {id:'GATE-05-BP',aruco:14,x:10, y:320,w:70,h:22,label:'GATE-05',side:'BP'},
+      {id:'GATE-06-BP',aruco:15,x:10, y:155,w:70,h:22,label:'GATE-06',side:'BP'},
+      {id:'GATE-04-BS',aruco:13,x:720,y:490,w:70,h:22,label:'GATE-04',side:'BS'},
+      {id:'GATE-05-BS',aruco:14,x:720,y:320,w:70,h:22,label:'GATE-05',side:'BS'},
+      {id:'GATE-06-BS',aruco:15,x:720,y:155,w:70,h:22,label:'GATE-06',side:'BS'},
+    ],
+
+    rooms:[
+      // BP de bas en haut : 09BP (bas) → 17BP (haut)
+      {id:'09BP',bloc:'BP',x:10,y:520,w:70,h:45,label:'09BP'},
+      {id:'10BP',bloc:'BP',x:10,y:460,w:70,h:55,label:'10BP'},
+      // GATE-04
+      {id:'11BP',bloc:'BP',x:10,y:400,w:70,h:50,label:'11BP'},
+      // (couloir)
+      {id:'12BP',bloc:'BP',x:10,y:350,w:70,h:45,label:'12BP'},
+      // GATE-05
+      {id:'13BP',bloc:'BP',x:10,y:290,w:70,h:55,label:'13BP'},
+      {id:'14BP',bloc:'BP',x:10,y:225,w:70,h:55,label:'14BP'},
+      // GATE-06
+      {id:'15BP',bloc:'BP',x:10,y:185,w:70,h:35,label:'15BP'},
+      {id:'16BP',bloc:'BP',x:10,y:140,w:70,h:40,label:'16BP'},
+      {id:'17BP',bloc:'BP',x:10,y:95, w:70,h:40,label:'17BP'},
+
+      // BS miroir
+      {id:'09BS',bloc:'BS',x:720,y:520,w:70,h:45,label:'09BS'},
+      {id:'10BS',bloc:'BS',x:720,y:460,w:70,h:55,label:'10BS'},
+      {id:'11BS',bloc:'BS',x:720,y:400,w:70,h:50,label:'11BS'},
+      {id:'12BS',bloc:'BS',x:720,y:350,w:70,h:45,label:'12BS'},
+      {id:'13BS',bloc:'BS',x:720,y:290,w:70,h:55,label:'13BS'},
+      {id:'14BS',bloc:'BS',x:720,y:225,w:70,h:55,label:'14BS'},
+      {id:'15BS',bloc:'BS',x:720,y:185,w:70,h:35,label:'15BS'},
+      {id:'16BS',bloc:'BS',x:720,y:140,w:70,h:40,label:'16BS'},
+      {id:'17BS',bloc:'BS',x:720,y:95, w:70,h:40,label:'17BS'},
+
+      // BA — bande horizontale du haut (GATE-01 depuis le bas)
+      {id:'01BA',bloc:'BA',x:190,y:22,w:62,h:32,label:'01BA'},
+      {id:'02BA',bloc:'BA',x:257,y:22,w:62,h:32,label:'02BA'},
+      {id:'03BA',bloc:'BA',x:324,y:22,w:62,h:32,label:'03BA'},
+      {id:'04BA',bloc:'BA',x:391,y:22,w:62,h:32,label:'04BA'},
+      {id:'05BA',bloc:'BA',x:458,y:22,w:62,h:32,label:'05BA'},
+      {id:'06BA',bloc:'BA',x:525,y:22,w:62,h:32,label:'06BA'},
+
+      {id:'Amphi',bloc:'AMPHI',x:215,y:575,w:370,h:50,label:'AMPHITHÉÂTRE'},
+    ]
+  },
+
+  2:{
+    label:'Étage 2',
+    stats:{bp:17,bs:17,ba:20,gates:3},
+
+    // Étage 2 : GATE-07 haut (entre 18-21BP et 18-21BS)
+    //           GATE-08 milieu (entre 25-27BP et 27-29BS)
+    //           GATE-09 bas (entre 31-32BP et 30-32BS)
+    // BA : deux rangées en haut
+    gates:[
+      {id:'GATE-07-BP',aruco:16,x:10, y:185,w:70,h:22,label:'GATE-07',side:'BP'},
+      {id:'GATE-08-BP',aruco:17,x:10, y:355,w:70,h:22,label:'GATE-08',side:'BP'},
+      {id:'GATE-09-BP',aruco:18,x:10, y:495,w:70,h:22,label:'GATE-09',side:'BP'},
+      {id:'GATE-07-BS',aruco:16,x:720,y:185,w:70,h:22,label:'GATE-07',side:'BS'},
+      {id:'GATE-08-BS',aruco:17,x:720,y:355,w:70,h:22,label:'GATE-08',side:'BS'},
+      {id:'GATE-09-BS',aruco:18,x:720,y:495,w:70,h:22,label:'GATE-09',side:'BS'},
+    ],
+
+    rooms:[
+      // BP gauche, 2 colonnes (col A x=10, col B x=80)
+      {id:'18BP',bloc:'BP',x:80,y:120,w:60,h:38,label:'18BP'},
+      {id:'19BP',bloc:'BP',x:80,y:162,w:60,h:38,label:'19BP'},
+      {id:'20BP',bloc:'BP',x:10,y:120,w:65,h:80,label:'20BP'},
+      // GATE-07
+      {id:'21BP',bloc:'BP',x:10,y:213,w:65,h:40,label:'21BP'},
+      {id:'22BP',bloc:'BP',x:80,y:213,w:60,h:38,label:'22BP'},
+      {id:'23BP',bloc:'BP',x:145,y:213,w:60,h:38,label:'23BP'},
+      {id:'24BP',bloc:'BP',x:80,y:258,w:60,h:38,label:'24BP'},
+      {id:'25BP',bloc:'BP',x:145,y:258,w:60,h:38,label:'25BP'},
+      {id:'26BP',bloc:'BP',x:10,y:258,w:65,h:38,label:'26BP'},
+      {id:'27BP',bloc:'BP',x:10,y:300,w:65,h:50,label:'27BP'},
+      // GATE-08
+      {id:'28BP',bloc:'BP',x:80,y:380,w:60,h:38,label:'28BP'},
+      {id:'29BP',bloc:'BP',x:145,y:380,w:60,h:38,label:'29BP'},
+      {id:'30BP',bloc:'BP',x:80,y:428,w:60,h:38,label:'30BP'},
+      {id:'31BP',bloc:'BP',x:10,y:420,w:65,h:65,label:'31BP'},
+      // GATE-09
+      {id:'32BP',bloc:'BP',x:10,y:523,w:65,h:42,label:'32BP'},
+      {id:'33BP',bloc:'BP',x:80,y:523,w:60,h:42,label:'33BP'},
+      {id:'34BP',bloc:'BP',x:145,y:523,w:60,h:42,label:'34BP'},
+
+      // BS droite miroir
+      {id:'18BS',bloc:'BS',x:660,y:120,w:60,h:38,label:'18BS'},
+      {id:'19BS',bloc:'BS',x:725,y:120,w:60,h:38,label:'19BS'},
+      {id:'20BS',bloc:'BS',x:725,y:162,w:60,h:50,label:'20BS'},
+      {id:'21BS',bloc:'BS',x:660,y:213,w:60,h:38,label:'21BS'},
+      {id:'22BS',bloc:'BS',x:725,y:213,w:60,h:38,label:'22BS'},
+      {id:'23BS',bloc:'BS',x:600,y:213,w:55,h:38,label:'23BS'},
+      {id:'24BS',bloc:'BS',x:660,y:258,w:60,h:38,label:'24BS'},
+      {id:'25BS',bloc:'BS',x:725,y:258,w:60,h:38,label:'25BS'},
+      {id:'26BS',bloc:'BS',x:725,y:300,w:60,h:50,label:'26BS'},
+      {id:'27BS',bloc:'BS',x:725,y:380,w:60,h:38,label:'27BS'},
+      {id:'28BS',bloc:'BS',x:725,y:428,w:60,h:38,label:'28BS'},
+      {id:'29BS',bloc:'BS',x:660,y:380,w:60,h:80,label:'29BS'},
+      {id:'30BS',bloc:'BS',x:660,y:428,w:60,h:38,label:'30BS'},
+      {id:'31BS',bloc:'BS',x:725,y:423,w:60,h:65,label:'31BS'},
+      {id:'32BS',bloc:'BS',x:725,y:523,w:60,h:42,label:'32BS'},
+      {id:'33BS',bloc:'BS',x:725,y:565,w:60,h:38,label:'33BS'},
+      {id:'34BS',bloc:'BS',x:660,y:523,w:60,h:42,label:'34BS'},
+
+      // BA — deux rangées horizontales en haut
+      {id:'07BA',bloc:'BA',x:190,y:18,w:42,h:26,label:'07BA'},
+      {id:'08BA',bloc:'BA',x:236,y:18,w:42,h:26,label:'08BA'},
+      {id:'09BA',bloc:'BA',x:282,y:18,w:42,h:26,label:'09BA'},
+      {id:'10BA',bloc:'BA',x:328,y:18,w:42,h:26,label:'10BA'},
+      {id:'11BA',bloc:'BA',x:374,y:18,w:42,h:26,label:'11BA'},
+      {id:'12BA',bloc:'BA',x:420,y:18,w:42,h:26,label:'12BA'},
+      {id:'13BA',bloc:'BA',x:466,y:18,w:42,h:26,label:'13BA'},
+      {id:'14BA',bloc:'BA',x:512,y:18,w:42,h:26,label:'14BA'},
+      {id:'15BA',bloc:'BA',x:558,y:18,w:42,h:26,label:'15BA'},
+      {id:'16BA',bloc:'BA',x:604,y:18,w:42,h:26,label:'16BA'},
+      {id:'17BA',bloc:'BA',x:650,y:18,w:45,h:26,label:'17BA'},
+      {id:'18BA',bloc:'BA',x:190,y:48,w:42,h:26,label:'18BA'},
+      {id:'19BA',bloc:'BA',x:236,y:48,w:42,h:26,label:'19BA'},
+      {id:'20BA',bloc:'BA',x:282,y:48,w:42,h:26,label:'20BA'},
+      {id:'21BA',bloc:'BA',x:328,y:48,w:42,h:26,label:'21BA'},
+      {id:'22BA',bloc:'BA',x:374,y:48,w:42,h:26,label:'22BA'},
+      {id:'23BA',bloc:'BA',x:420,y:48,w:42,h:26,label:'23BA'},
+      {id:'24BA',bloc:'BA',x:466,y:48,w:42,h:26,label:'24BA'},
+      {id:'25BA',bloc:'BA',x:512,y:48,w:42,h:26,label:'25BA'},
+      {id:'26BA',bloc:'BA',x:558,y:48,w:42,h:26,label:'26BA'},
+      // GATE-02 BA
+      {id:'Amphi',bloc:'AMPHI',x:215,y:580,w:370,h:48,label:'AMPHITHÉÂTRE'},
+    ]
+  },
+
+  3:{
+    label:'Étage 3',
+    stats:{bp:21,bs:21,ba:12,gates:3},
+
+    // Étage 3 : GATE-10 bas (entre 43-45BP et 43-45BS)
+    //           GATE-11 milieu (entre 48-49BP et 47-49BS)
+    //           GATE-12 haut (entre 51-55BP et 50-55BS)
+    // + GATE-07 visible au milieu haut (accès BA)
+    gates:[
+      {id:'GATE-10-BP',aruco:19,x:10, y:490,w:70,h:22,label:'GATE-10',side:'BP'},
+      {id:'GATE-11-BP',aruco:20,x:10, y:325,w:70,h:22,label:'GATE-11',side:'BP'},
+      {id:'GATE-12-BP',aruco:21,x:10, y:168,w:70,h:22,label:'GATE-12',side:'BP'},
+      {id:'GATE-10-BS',aruco:19,x:720,y:490,w:70,h:22,label:'GATE-10',side:'BS'},
+      {id:'GATE-11-BS',aruco:20,x:720,y:325,w:70,h:22,label:'GATE-11',side:'BS'},
+      {id:'GATE-12-BS',aruco:21,x:720,y:168,w:70,h:22,label:'GATE-12',side:'BS'},
+      // GATE-07 au centre haut (accès BA depuis cour)
+      {id:'GATE-07-CTR',aruco:22,x:320,y:118,w:65,h:22,label:'GATE-07',side:'CTR'},
+    ],
+
+    rooms:[
+      // BP — 3 terrasses sur la gauche
+      // Terrasse BP3 (bas) : 35BP-43BP
+      {id:'35BP',bloc:'BP',x:10, y:78, w:60,h:36,label:'35BP'},
+      {id:'36BP',bloc:'BP',x:75, y:78, w:60,h:36,label:'36BP'},
+      {id:'37BP',bloc:'BP',x:10, y:540,w:60,h:36,label:'37BP'},
+      {id:'38BP',bloc:'BP',x:75, y:540,w:60,h:36,label:'38BP'},
+      {id:'39BP',bloc:'BP',x:10, y:498,w:60,h:36,label:'39BP'},
+      {id:'40BP',bloc:'BP',x:75, y:498,w:60,h:36,label:'40BP'},
+      {id:'41BP',bloc:'BP',x:10, y:456,w:60,h:36,label:'41BP'},
+      {id:'42BP',bloc:'BP',x:75, y:456,w:60,h:36,label:'42BP'},
+      {id:'43BP',bloc:'BP',x:10, y:414,w:60,h:36,label:'43BP'},
+      // GATE-10
+      {id:'44BP',bloc:'BP',x:140,y:385,w:60,h:36,label:'44BP'},
+      {id:'45BP',bloc:'BP',x:10, y:365,w:60,h:36,label:'45BP'},
+      // Terrasse BP2 (milieu)
+      {id:'46BP',bloc:'BP',x:75, y:305,w:60,h:36,label:'46BP'},
+      {id:'47BP',bloc:'BP',x:10, y:305,w:60,h:36,label:'47BP'},
+      {id:'48BP',bloc:'BP',x:75, y:258,w:60,h:44,label:'48BP'},
+      // GATE-11
+      {id:'49BP',bloc:'BP',x:140,y:305,w:60,h:36,label:'49BP'},
+      // Terrasse BP1 (haut)
+      {id:'50BP',bloc:'BP',x:140,y:118,w:60,h:36,label:'50BP'},
+      {id:'51BP',bloc:'BP',x:75, y:118,w:60,h:36,label:'51BP'},
+      {id:'52BP',bloc:'BP',x:10, y:118,w:60,h:36,label:'52BP'},
+      {id:'53BP',bloc:'BP',x:10, y:158,w:60,h:36,label:'53BP'},
+      {id:'54BP',bloc:'BP',x:75, y:158,w:60,h:36,label:'54BP'},
+      {id:'55BP',bloc:'BP',x:140,y:158,w:60,h:36,label:'55BP'},
+      // GATE-12 ici
+
+      // BS — 3 terrasses sur la droite (miroir)
+      {id:'35BS',bloc:'BS',x:725,y:78, w:60,h:36,label:'35BS'},
+      {id:'36BS',bloc:'BS',x:660,y:540,w:60,h:36,label:'36BS'},
+      {id:'37BS',bloc:'BS',x:725,y:540,w:60,h:36,label:'37BS'},
+      {id:'38BS',bloc:'BS',x:660,y:498,w:60,h:36,label:'38BS'},
+      {id:'39BS',bloc:'BS',x:725,y:498,w:60,h:36,label:'39BS'},
+      {id:'40BS',bloc:'BS',x:660,y:456,w:60,h:36,label:'40BS'},
+      {id:'41BS',bloc:'BS',x:725,y:456,w:60,h:36,label:'41BS'},
+      {id:'42BS',bloc:'BS',x:725,y:414,w:60,h:36,label:'42BS'},
+      {id:'43BS',bloc:'BS',x:600,y:385,w:55,h:36,label:'43BS'},
+      {id:'44BS',bloc:'BS',x:660,y:385,w:60,h:36,label:'44BS'},
+      {id:'45BS',bloc:'BS',x:725,y:385,w:60,h:36,label:'45BS'},
+      {id:'46BS',bloc:'BS',x:600,y:305,w:55,h:36,label:'46BS'},
+      {id:'47BS',bloc:'BS',x:660,y:305,w:60,h:36,label:'47BS'},
+      {id:'48BS',bloc:'BS',x:660,y:258,w:60,h:44,label:'48BS'},
+      {id:'49BS',bloc:'BS',x:600,y:258,w:55,h:44,label:'49BS'},
+      {id:'50BS',bloc:'BS',x:600,y:118,w:55,h:36,label:'50BS'},
+      {id:'51BS',bloc:'BS',x:660,y:118,w:60,h:36,label:'51BS'},
+      {id:'52BS',bloc:'BS',x:725,y:118,w:60,h:36,label:'52BS'},
+      {id:'53BS',bloc:'BS',x:725,y:158,w:60,h:36,label:'53BS'},
+      {id:'54BS',bloc:'BS',x:660,y:158,w:60,h:36,label:'54BS'},
+      {id:'55BS',bloc:'BS',x:600,y:158,w:55,h:36,label:'55BS'},
+
+      // BA — bande du haut
+      {id:'27BA',bloc:'BA',x:190,y:18,w:44,h:26,label:'27BA'},
+      {id:'28BA',bloc:'BA',x:238,y:18,w:44,h:26,label:'28BA'},
+      {id:'29BA',bloc:'BA',x:286,y:18,w:44,h:26,label:'29BA'},
+      {id:'30BA',bloc:'BA',x:334,y:18,w:44,h:26,label:'30BA'},
+      {id:'31BA',bloc:'BA',x:190,y:48,w:44,h:26,label:'31BA'},
+      {id:'32BA',bloc:'BA',x:238,y:48,w:44,h:26,label:'32BA'},
+      {id:'33BA',bloc:'BA',x:286,y:48,w:44,h:26,label:'33BA'},
+      {id:'34BA',bloc:'BA',x:334,y:48,w:44,h:26,label:'34BA'},
+      {id:'35BA',bloc:'BA',x:144,y:48,w:42,h:26,label:'35BA'},
+      {id:'36BA',bloc:'BA',x:190,y:78,w:44,h:26,label:'36BA'},
+      {id:'37BA',bloc:'BA',x:238,y:78,w:44,h:26,label:'37BA'},
+      {id:'38BA',bloc:'BA',x:286,y:78,w:44,h:26,label:'38BA'},
+
+      {id:'Amphi',bloc:'AMPHI',x:215,y:580,w:370,h:48,label:'AMPHITHÉÂTRE'},
+    ]
+  }
+};
+
+// ══════════════════════════════════════════════════════
+// ÉTAT
+// ══════════════════════════════════════════════════════
+let currentFloor=0;
+let youHere=null;    // {gateId,x,y,aruco}
+let destination=null; // {roomId,cx,cy}
+let selRoom=null;
+
+// ══════════════════════════════════════════════════════
+// COULEURS
+// ══════════════════════════════════════════════════════
+function rc(bloc){
+  switch(bloc){
+    case'BP':    return{f:'#1a3a6e',s:'#3a7fff',t:'#7ab8ff'};
+    case'BS':    return{f:'#1a2e5a',s:'#4060c0',t:'#8090e0'};
+    case'BA':    return{f:'#3a2a00',s:'#ffb300',t:'#ffd060'};
+    case'AMPHI': return{f:'#2a1a00',s:'#ff8c00',t:'#ffb050'};
+    default:     return{f:'#1a2235',s:'#1e2d40',t:'#64748b'};
+  }
+}
+
+// ══════════════════════════════════════════════════════
+// RENDU SVG
+// ══════════════════════════════════════════════════════
+function renderFloor(n){
+  const f=F[n];
+  const W=800,H=645;
+  const wrap=document.getElementById('map-svg-wrap');
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family:'Exo 2',sans-serif">`;
+
+  // Fond
+  s+=`<rect width="${W}" height="${H}" fill="#020e1e" rx="10"/>`;
+
+  // Cour centrale
+  s+=`<rect x="190" y="118" width="420" height="400" fill="#030f1c" rx="8" stroke="#0a2540" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  // Fontaine
+  s+=`<circle cx="400" cy="330" r="55" fill="none" stroke="#0d3060" stroke-width="1.5" stroke-dasharray="7 5"/>`;
+  s+=`<circle cx="400" cy="330" r="32" fill="none" stroke="#0d3060" stroke-width="1" stroke-dasharray="4 3"/>`;
+  s+=`<circle cx="400" cy="330" r="12" fill="#020e1e" stroke="#1a4080" stroke-width="1.5"/>`;
+  s+=`<text x="400" y="334" text-anchor="middle" font-size="7" fill="#1a4080" font-family="Exo 2">COUR</text>`;
+
+  // Titre
+  s+=`<text x="400" y="632" text-anchor="middle" font-family="Orbitron" font-size="10" fill="#2a5a8a" letter-spacing="3">${f.label.toUpperCase()}</text>`;
+
+  // ── SALLES ──────────────────────────────────────────
+  f.rooms.filter(r=>!r.skip).forEach(r=>{
+    const c=rc(r.bloc);
+    const cx=r.x+r.w/2, cy=r.y+r.h/2;
+    const isYou =youHere    && youHere.gateId===r.id;
+    const isDest=destination && destination.roomId===r.id;
+    const fc=isYou?'rgba(0,245,255,0.18)':isDest?'rgba(255,107,53,0.18)':c.f;
+    const sc=isYou?'#00f5ff':isDest?'#ff6b35':c.s;
+    const tc=isYou?'#00f5ff':isDest?'#ff6b35':c.t;
+    const sw=isYou||isDest?2.5:1;
+    const glow=isYou?'filter:drop-shadow(0 0 8px #00f5ff)':isDest?'filter:drop-shadow(0 0 8px #ff6b35)':'';
+    const fs=r.w>55?10:8;
+    s+=`<g class="room" onclick="onRoom('${r.id}','${r.bloc}',${cx},${cy})" style="${glow}">`;
+    s+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" fill="${fc}" stroke="${sc}" stroke-width="${sw}"/>`;
+    s+=`<text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" fill="${tc}" font-weight="500">${r.label}</text>`;
+    s+=`</g>`;
+  });
+
+  // ── GATES ───────────────────────────────────────────
+  f.gates.forEach(g=>{
+    const isActive=youHere&&youHere.gateId===g.id;
+    const cx=g.x+g.w/2, cy=g.y+g.h/2;
+    const fc=isActive?'rgba(0,245,255,0.2)':'#003a20';
+    const sc=isActive?'#00f5ff':'#00e676';
+    const tc=isActive?'#00f5ff':'#00e676';
+    s+=`<g class="gate-el" onclick="onGate('${g.id}',${cx},${cy},${g.aruco})" style="${isActive?'filter:drop-shadow(0 0 10px #00f5ff)':''}">`;
+    s+=`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="4" fill="${fc}" stroke="${sc}" stroke-width="${isActive?2:1}"/>`;
+    s+=`<text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-family="Orbitron" font-size="8" fill="${tc}" letter-spacing="0.5">${g.label}</text>`;
+    s+=`</g>`;
+  });
+
+  // ── CHEMIN ──────────────────────────────────────────
+  if(youHere&&destination){
+    const {x:x1,y:y1}=youHere;
+    const {cx:x2,cy:y2}=destination;
+    // Chemin en L via couloir horizontal de la cour
+    const midX=400; // couloir central x
+    s+=`<path class="nav-path" d="M${x1} ${y1} L${x1} ${y2} L${x2} ${y2}"/>`;
+    // Marqueur destination
+    s+=`<circle cx="${x2}" cy="${y2}" r="11" fill="rgba(255,107,53,0.15)" stroke="#ff6b35" stroke-width="2"/>`;
+    s+=`<circle cx="${x2}" cy="${y2}" r="4" fill="#ff6b35"/>`;
+    // Distance approximative
+    const dist=Math.round(Math.sqrt((x2-x1)**2+(y2-y1)**2)*0.3);
+    s+=`<text x="${(x1+x2)/2}" y="${y2-14}" text-anchor="middle" font-size="9" fill="#ff6b35" font-family="Orbitron">~${dist}m</text>`;
+  }
+
+  // ── VOUS ÊTES ICI ────────────────────────────────────
+  if(youHere){
+    s+=`<circle cx="${youHere.x}" cy="${youHere.y}" r="14" fill="rgba(0,245,255,0.08)" stroke="#00f5ff" stroke-width="1.5" class="you-pulse"/>`;
+    s+=`<circle cx="${youHere.x}" cy="${youHere.y}" r="6" fill="#00f5ff"/>`;
+    s+=`<text x="${youHere.x}" y="${youHere.y-20}" text-anchor="middle" font-size="8" fill="#00f5ff" font-family="Orbitron">VOUS</text>`;
+  }
+
+  s+=`</svg>`;
+  wrap.innerHTML=s;
+}
+
+// ══════════════════════════════════════════════════════
+// INTERACTIONS
+// ══════════════════════════════════════════════════════
+function onGate(gateId,cx,cy,aruco){
+  youHere={gateId,x:cx,y:cy,aruco};
+  document.getElementById('pos-gate').textContent=gateId.replace(/-BP|-BS|-CTR/,'');
+  document.getElementById('pos-floor').textContent='Étage '+currentFloor;
+  document.getElementById('pos-aruco').textContent='ID '+aruco;
+  renderFloor(currentFloor);
+  showToast('📍 Position : '+gateId.replace(/-BP|-BS|-CTR/,''));
+  // Détail
+  document.getElementById('room-detail').innerHTML=`
+    <div class="detail-badge" style="background:rgba(0,230,118,0.1);border:1px solid #00e676;color:#00e676">GATE — ESCALIER</div>
+    <div class="detail-nom">${gateId.replace(/-BP|-BS|-CTR/,'')}</div>
+    <div class="detail-bloc">Étage ${currentFloor}</div>
+    <div class="detail-divider"></div>
+    <div class="detail-row"><span class="detail-label">ArUco ID</span><span class="detail-value" style="color:var(--cyan)">#${aruco}</span></div>
+    <div class="detail-row"><span class="detail-label">Côté</span><span class="detail-value">${gateId.includes('BP')?'Bloc Pédagogique':gateId.includes('BS')?'Bloc Spécialisé':'Central'}</span></div>
+    <div class="detail-divider"></div>
+    <div style="font-size:11px;color:var(--muted)">Position définie.<br>Cliquez une salle pour naviguer.</div>
+    <button class="btn-clear" onclick="clearNav()">Réinitialiser</button>`;
+}
+
+function onRoom(roomId,bloc,cx,cy){
+  selRoom=roomId;
+  if(youHere){
+    destination={roomId,cx,cy};
+    renderFloor(currentFloor);
+    showDetail(roomId,bloc,cx,cy,true);
+    showToast('🎯 Destination : '+roomId);
+  } else {
+    renderFloor(currentFloor);
+    showDetail(roomId,bloc,cx,cy,false);
+    showToast('ℹ️ Scannez d\'abord une GATE');
+  }
+}
+
+function showDetail(roomId,bloc,cx,cy,isDest){
+  const c=rc(bloc);
+  const bName={BP:'Bloc Pédagogique',BS:'Bloc Salles Spéc.',BA:'Bloc Administratif',AMPHI:'Auditorium',default:'Service'}[bloc]||'Service';
+  document.getElementById('room-detail').innerHTML=`
+    <div class="detail-badge" style="background:${c.f}33;border:1px solid ${c.s};color:${c.t}">${bName}</div>
+    <div class="detail-nom" style="color:${isDest?'var(--dest)':'var(--cyan)'}">${roomId}</div>
+    <div class="detail-bloc">Étage ${currentFloor}</div>
+    <div class="detail-divider"></div>
+    <div class="detail-row"><span class="detail-label">Bloc</span><span class="detail-value" style="color:${c.t}">${bloc}</span></div>
+    <div class="detail-row"><span class="detail-label">Étage</span><span class="detail-value">${currentFloor}</span></div>
+    <div class="detail-row"><span class="detail-label">Statut</span><span class="detail-value" style="color:var(--green)">Disponible</span></div>
+    ${isDest?`<div class="detail-divider"></div><div style="font-size:11px;color:var(--dest)">✓ Chemin tracé sur le plan.</div>`
+            :`<button class="btn-nav" onclick="onRoom('${roomId}','${bloc}',${cx},${cy})">NAVIGUER ICI</button>`}
+    <button class="btn-clear" onclick="clearNav()">Réinitialiser</button>`;
+}
+
+function clearNav(){
+  youHere=null;destination=null;selRoom=null;
+  ['pos-gate','pos-floor','pos-aruco'].forEach(id=>document.getElementById(id).textContent='—');
+  renderFloor(currentFloor);
+  document.getElementById('room-detail').innerHTML='<div class="detail-empty"><div class="icon">🏛</div><div>Cliquez sur une salle<br>pour voir ses infos</div></div>';
+}
+
+// ══════════════════════════════════════════════════════
+// CHANGEMENT D'ÉTAGE
+// ══════════════════════════════════════════════════════
+function setFloor(n){
+  currentFloor=n;youHere=null;destination=null;selRoom=null;
+  document.querySelectorAll('.floor-tab').forEach((t,i)=>t.classList.toggle('active',i===n));
+  const s=F[n].stats;
+  document.getElementById('stat-floor').textContent=n;
+  document.getElementById('stat-bp').textContent=s.bp;
+  document.getElementById('stat-bs').textContent=s.bs;
+  document.getElementById('stat-ba').textContent=s.ba;
+  document.getElementById('stat-gates').textContent=s.gates;
+  ['pos-gate','pos-floor','pos-aruco'].forEach(id=>document.getElementById(id).textContent='—');
+  renderFloor(n);
+  document.getElementById('room-detail').innerHTML='<div class="detail-empty"><div class="icon">🏛</div><div>Cliquez sur une salle<br>pour voir ses infos</div></div>';
+}
+
+// ══════════════════════════════════════════════════════
+// RECHERCHE
+// ══════════════════════════════════════════════════════
+function searchRoom(q){
+  if(!q.trim()){renderFloor(currentFloor);return;}
+  const t=q.toUpperCase().trim();
+  for(let n=0;n<=3;n++){
+    const r=F[n].rooms.find(r=>r.id.toUpperCase().includes(t));
+    if(r){if(n!==currentFloor)setFloor(n);else renderFloor(n);showToast('🔍 '+r.id+' — Étage '+n);return;}
+  }
+  showToast('❌ Introuvable : '+q);
+}
+
+// ══════════════════════════════════════════════════════
+// TOAST
+// ══════════════════════════════════════════════════════
+let tt=null;
+function showToast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  if(tt)clearTimeout(tt);
+  tt=setTimeout(()=>el.classList.remove('show'),2600);
+}
+
+// Init
+setFloor(0);
+</script>
+</body>
+</html>
